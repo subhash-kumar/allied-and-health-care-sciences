@@ -2661,9 +2661,10 @@ const facultyProfiles = [
     let frame = null;
     let lastTime = null;
     let modalActive = false;
-    const canMove = row => row.distance > 0 && row.visible && !row.hovered && !row.focused && !row.touching && !row.interacting &&
-      !motionPreference.matches && !document.hidden && !modalActive &&
-      !document.documentElement.classList.contains('motion-paused');
+    const STORY_AUTOPLAY = false; // set to true to bring auto-scroll back
+const canMove = row => STORY_AUTOPLAY && row.distance > 0 && row.visible && !row.hovered && !row.focused && !row.touching && !row.interacting &&
+  !motionPreference.matches && !document.hidden && !modalActive &&
+  !document.documentElement.classList.contains('motion-paused');
     const tick = time => {
       frame = null;
       const elapsed = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, .05);
@@ -3162,3 +3163,271 @@ const facultyProfiles = [
     window.addEventListener('load', schedule);
     update();
   }
+
+
+
+
+
+// ============================================
+// NIMS STORIES - VIDEO POPUP & THUMBNAILS
+// ============================================
+
+function initVideoDialog() {
+    const section = document.querySelector('#stories');
+    const modalElement = document.querySelector('#story-modal');
+    const media = document.querySelector('#story-media');
+
+    if (!section || !modalElement || !media || !window.bootstrap) return;
+
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    let storyTrigger = null;
+
+    // Get YouTube video ID
+    const youtubeId = url => {
+        try {
+            const parsed = new URL(url, window.location.href);
+            const host = parsed.hostname.toLowerCase();
+
+            let id = null;
+
+            if (host === 'youtu.be') {
+                id = parsed.pathname.slice(1);
+            } else if (
+                ['youtube.com', 'www.youtube.com', 'm.youtube.com']
+                .includes(host)
+            ) {
+                id = parsed.searchParams.get('v');
+
+                if (!id && parsed.pathname.startsWith('/embed/')) {
+                    id = parsed.pathname.split('/')[2];
+                }
+            }
+
+            return /^[\w-]{11}$/.test(id || '') ? id : null;
+
+        } catch (error) {
+            return null;
+        }
+    };
+
+    // Load YouTube thumbnails with fallback
+    const thumbnailSizes = [
+        'maxresdefault',
+        'sddefault',
+        'hqdefault'
+    ];
+
+    const setThumbnail = (image, size) => {
+        const id = image.dataset.youtubeId;
+
+        if (!id) return;
+
+        image.dataset.youtubeThumbnailSize = size;
+
+        const src =
+            `https://i.ytimg.com/vi/${id}/${thumbnailSizes[size]}.jpg`;
+
+        const button = image.closest('[data-video]');
+
+        if (button) {
+            button.dataset.poster = src;
+        }
+
+        if (image.src !== src) {
+            image.src = src;
+        }
+    };
+
+    const fallbackThumbnail = image => {
+        if (!image.dataset.youtubeId) return;
+
+        const next =
+            Number(image.dataset.youtubeThumbnailSize || 0) + 1;
+
+        if (next < thumbnailSizes.length) {
+            setThumbnail(image, next);
+        }
+    };
+
+    // Initialize all story thumbnails
+    section.querySelectorAll('[data-video]').forEach(button => {
+        const image = button.querySelector('img');
+        const id = youtubeId(button.dataset.video);
+
+        if (!image || !id) return;
+
+        image.dataset.youtubeId = id;
+
+        setThumbnail(image, 0);
+
+        if (image.complete && image.naturalWidth <= 120) {
+            fallbackThumbnail(image);
+        }
+    });
+
+    // Thumbnail error fallback
+    section.addEventListener('error', event => {
+        if (event.target instanceof HTMLImageElement) {
+            fallbackThumbnail(event.target);
+        }
+    }, true);
+
+    // Open video popup
+    document.addEventListener('click', event => {
+        const button = event.target.closest('#stories [data-story]');
+
+        if (!button) return;
+
+        const title = button.dataset.story;
+        const url = button.dataset.video;
+        const id = youtubeId(url);
+
+        if (!id) return;
+
+        // Open directly on YouTube if required
+        if (button.dataset.videoTarget === 'youtube') {
+            window.open(url, '_blank', 'noopener,noreferrer');
+            return;
+        }
+
+        storyTrigger = button;
+
+        const titleElement =
+            document.querySelector('#story-modal-title');
+
+        const caption =
+            document.querySelector('#story-caption');
+
+        if (titleElement) {
+            titleElement.textContent = title;
+        }
+
+        if (caption) {
+            caption.textContent = '';
+        }
+
+        media.replaceChildren();
+
+        const frame = document.createElement('iframe');
+
+        const parsedUrl = new URL(url);
+        const start = parsedUrl.searchParams
+            .get('t')?.match(/^(\d+)s?$/)?.[1];
+
+        frame.src =
+            `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0` +
+            (start ? `&start=${Number(start)}` : '');
+
+        frame.title = title;
+
+        frame.allow =
+            'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+
+        frame.allowFullscreen = true;
+
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+
+        media.appendChild(frame);
+
+        modal.show(button);
+    });
+
+    // Stop video when popup closes
+    modalElement.addEventListener('hide.bs.modal', () => {
+        media.replaceChildren();
+    });
+
+    // Restore focus after popup closes
+    modalElement.addEventListener('hidden.bs.modal', () => {
+        storyTrigger?.focus({
+            preventScroll: true
+        });
+    });
+}
+
+
+// ============================================
+// CENTER VIDEO AUTOPLAY - MUTED & LOOPING
+// ============================================
+
+function initMainStoryAutoplay() {
+
+    const mainStory = document.querySelector(
+        '#stories .main-story:not([data-story-copy])'
+    );
+
+    if (!mainStory) return;
+
+    const url = mainStory.dataset.video;
+
+    if (!url) return;
+
+    let id = null;
+
+    try {
+        const parsed = new URL(url);
+        id = parsed.hostname === 'youtu.be'
+            ? parsed.pathname.slice(1)
+            : parsed.searchParams.get('v');
+    } catch (error) {
+        return;
+    }
+
+    if (!/^[\w-]{11}$/.test(id || '')) return;
+
+    const observer = new IntersectionObserver(entries => {
+
+        entries.forEach(entry => {
+
+            if (!entry.isIntersecting) return;
+
+            observer.disconnect();
+
+            const frame = document.createElement('iframe');
+
+            frame.src =
+                `https://www.youtube-nocookie.com/embed/${id}` +
+                `?autoplay=1&mute=1&loop=1&playlist=${id}` +
+                '&controls=0&playsinline=1&rel=0&modestbranding=1';
+
+            frame.allow = 'autoplay; encrypted-media';
+
+            frame.title = mainStory.getAttribute('aria-label');
+
+            frame.tabIndex = -1;
+
+            frame.setAttribute('aria-hidden', 'true');
+
+            frame.addEventListener('load', () => {
+                mainStory.classList.add('is-playing');
+
+                const image = mainStory.querySelector('img');
+
+                if (image) {
+                    image.style.opacity = '0';
+                }
+            });
+
+            mainStory.appendChild(frame);
+
+        });
+
+    }, {
+        threshold: 0.4
+    });
+
+    observer.observe(mainStory);
+}
+
+
+// ============================================
+// INITIALIZE STORIES
+// ============================================
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    initVideoDialog();
+
+    initMainStoryAutoplay();
+
+});
