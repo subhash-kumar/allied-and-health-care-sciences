@@ -3431,3 +3431,81 @@ document.addEventListener('DOMContentLoaded', () => {
     initMainStoryAutoplay();
 
 });
+
+
+
+
+
+                     /* Law stack: auto-fit heading + text to each card so nothing is cut off or left empty */
+                     (function () {
+                            var mq = window.matchMedia('(min-width:901px) and (min-height:621px)');
+                            function fit() {
+                                   var cols = document.querySelectorAll('.law-stack #law-activities-exposure .career-copy, .law-stack .law-activity-copy');
+                                   Array.prototype.forEach.call(cols, function (c) {
+                                          if (!mq.matches) { c.style.removeProperty('--fit'); return; }
+                                          var cs = getComputedStyle(c);
+                                          var avail = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+                                          var first = c.firstElementChild, last = c.lastElementChild;
+                                          var lo = 0.5, hi = 1.5;
+                                          for (var k = 0; k < 9; k++) {
+                                                 var m = (lo + hi) / 2;
+                                                 c.style.setProperty('--fit', m);
+                                                 var h = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+                                                 if (h <= avail * 0.9) lo = m; else hi = m;
+                                          }
+                                          c.style.setProperty('--fit', lo);
+                                   });
+                            }
+                            var t;
+                            function later() { clearTimeout(t); t = setTimeout(fit, 120); }
+                            window.addEventListener('resize', later);
+                            window.addEventListener('load', fit);
+                            if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+                            fit();
+                     })();
+              
+
+
+             
+                     /* Section 1 gallery fix: arrows, counter, inert/aria handling */
+                     (function () {
+                            var root = document.getElementById('law-exposure-section');
+                            if (!root) return;
+                            var gal = root.querySelector('.industry-visit-gallery');
+                            if (!gal) return;
+                            var slides = Array.prototype.slice.call(gal.querySelectorAll('.visit-slide'));
+                            var pos = gal.querySelector('.gallery-position');
+                            var live = gal.querySelector('.gallery-announcement');
+                            var i = 0;
+                            slides.forEach(function (s, k) { if (s.classList.contains('is-current')) i = k; });
+
+                            function show(n) {
+                                   i = (n + slides.length) % slides.length;
+                                   slides.forEach(function (s, k) {
+                                          var on = k === i;
+                                          s.classList.toggle('is-current', on);
+                                          s.setAttribute('aria-hidden', on ? 'false' : 'true');
+                                          if (on) s.removeAttribute('inert'); else s.setAttribute('inert', '');
+                                   });
+                                   if (pos) pos.textContent = (i + 1) + ' / ' + slides.length;
+                                   var img = slides[i].querySelector('img');
+                                   if (img) img.loading = 'eager';
+                                   if (live) live.textContent = slides[i].getAttribute('data-label') || '';
+                            }
+
+                            gal.addEventListener('click', function (e) {
+                                   var next = e.target.closest('.gallery-next');
+                                   var prev = e.target.closest('.gallery-previous');
+                                   if (!next && !prev) return;
+                                   e.stopPropagation();
+                                   e.preventDefault();
+                                   show(i + (next ? 1 : -1));
+                            }, true);
+
+                            show(i);
+                     })();
+             
+
+
+
+
