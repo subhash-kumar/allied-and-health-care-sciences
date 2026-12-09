@@ -183,7 +183,17 @@ Radiation Technology • ECG Technology & many more</p>
 
               <section aria-label="Apply for law admission" class="mobile-application-section" id="mobile-application" hidden=""></section>
 
-             
+              <script>
+                /* Mobile: form ko pehli paint se pehle hi hero ke neeche le aao, taaki wo hero me sikud kar na dikhe */
+                (function () {
+                  if (!window.matchMedia('(max-width: 899px)').matches) return;
+                  var panel = document.getElementById('apply');
+                  var mobile = document.getElementById('mobile-application');
+                  if (!panel || !mobile) return;
+                  mobile.append(panel);
+                  mobile.hidden = false;
+                })();
+              </script>
 
               <!-- End Industry Integrated Learning -->
 
